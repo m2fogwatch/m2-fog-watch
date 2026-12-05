@@ -1,0 +1,26 @@
+name: Update airport reports
+
+# Every hour, fetch the latest official airport weather reports (METAR) for
+# Islamabad (OPIS) and Lahore (OPLA) and save them as metar.json for the website.
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch airport reports
+        run: curl -fsS --max-time 30 "https://aviationweather.gov/api/data/metar?ids=OPIS,OPLA&format=json&hours=2" -o metar.json
+      - name: Save if changed
+        run: |
+          git config user.name "fog-watch-bot"
+          git config user.email "fog-watch-bot@users.noreply.github.com"
+          git add metar.json
+          git diff --cached --quiet || git commit -m "Update airport reports"
+          git push
