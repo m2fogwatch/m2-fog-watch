@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M-2 Fog Watch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* Layout: motorway-sign header band, then a two-column board (map | decisions) that stacks on phones */
+:root {
+  --bg: #eef1f3;
+  --surface: #ffffff;
+  --ink: #17232c;
+  --muted: #5b6a75;
+  --line: #d5dde2;
+  --sign: #0f5a3c;          /* motorway sign green */
+  --sign-ink: #ffffff;
+  --clear: #2e8b57;
+  --caution: #d9a400;
+  --fog: #e06c1f;
+  --dense: #b3261e;
+  --nodata: #8a96a0;
+  --font-display: "Space Grotesk", "Segoe UI", Arial, sans-serif;
+  --font-body: "Inter", "Segoe UI", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11181d; --surface: #1a242b; --ink: #e6edf1; --muted: #9aabb6; --line: #2c3a43;
+    --sign: #157a52; --sign-ink: #ffffff; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11181d; --surface: #1a242b; --ink: #e6edf1; --muted: #9aabb6; --line: #2c3a43;
+  --sign: #157a52; --sign-ink: #ffffff; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font-body); }
+header.sign { background: var(--sign); color: var(--sign-ink); }
+.wrap { max-width: 1200px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header .wrap { padding-block: 18px 16px; display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: end; justify-content: space-between; }
+h1 { font: 700 1.9rem/1.1 var(--font-display); margin: 0; letter-spacing: 0.5px; }
+h1 .shield { display: inline-block; border: 2px solid currentColor; border-radius: 6px; padding: 0 8px; margin-right: 10px; font-size: 1.4rem; vertical-align: 3px; }
+.tag { margin: 4px 0 0; opacity: 0.9; }
+.updated { font-size: 0.85rem; opacity: 0.9; text-align: right; }
+main.wrap { padding-block: 18px 32px; display: grid; gap: 18px; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+@media (max-width: 860px) { main.wrap { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+.panel h2 { font: 600 1rem/1.3 var(--font-display); margin: 0 0 10px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); }
+#map { height: 520px; border-radius: 8px; border: 1px solid var(--line); }
+@media (max-width: 860px) { #map { height: 380px; } }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-bottom: 12px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { font: 500 0.9rem var(--font-body); border: 0; background: transparent; color: var(--ink); padding: 7px 12px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--sign); color: var(--sign-ink); }
+.seg button:focus-visible, input:focus-visible, .bar:focus-visible { outline: 3px solid var(--caution); outline-offset: 2px; }
+label.slider { display: flex; gap: 10px; align-items: center; flex: 1 1 260px; font-size: 0.9rem; color: var(--muted); }
+label.slider input { flex: 1; }
+#sliderTime { font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 600; min-width: 9.5em; }
+.verdict { border-left: 6px solid var(--nodata); padding: 6px 0 6px 14px; margin-bottom: 14px; }
+.verdict .big { font: 700 1.5rem/1.2 var(--font-display); margin: 0; text-wrap: balance; }
+.verdict p { margin: 6px 0 0; color: var(--muted); }
+.strip { display: grid; grid-template-columns: repeat(36, minmax(0, 1fr)); gap: 2px; margin: 8px 0 4px; }
+.bar { height: 34px; border-radius: 3px; cursor: pointer; border: 0; padding: 0; }
+.bar.sel { outline: 3px solid var(--ink); outline-offset: 1px; }
+.striplabels { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.82rem; color: var(--muted); margin-top: 10px; }
+.legend span::before { content: ""; display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; background: var(--c); }
+.tablewrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { color: var(--muted); font-weight: 500; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.6px; }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 999px; color: #fff; font-size: 0.78rem; font-weight: 600; }
+.full { grid-column: 1 / -1; }
+.notes { font-size: 0.88rem; color: var(--muted); }
+.notes p { margin: 0 0 8px; max-width: 75ch; }
+.status { font-size: 0.88rem; color: var(--muted); }
+.leaflet-popup-content { font: 13px/1.45 var(--font-body); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<header class="sign">
+  <div class="wrap">
+    <div>
+      <h1><span class="shield">M-2</span>Fog Watch</h1>
+      <p class="tag">Islamabad to Lahore motorway · fog risk for the next 36 hours</p>
+    </div>
+    <div class="updated" id="updated">Loading live forecast…</div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="panel">
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Direction of travel">
+        <button id="dirISB" type="button" aria-pressed="true">Islamabad → Lahore</button>
+        <button id="dirLHR" type="button" aria-pressed="false">Lahore → Islamabad</button>
+      </div>
+      <label class="slider" for="hour">Leave at
+        <input id="hour" type="range" min="0" max="35" value="0" step="1">
+        <span id="sliderTime">–</span>
+      </label>
+    </div>
+    <div id="map" role="img" aria-label="Map of the M-2 motorway coloured by fog risk"></div>
+    <div class="legend">
+      <span style="--c: var(--clear)">Clear (over 3 km)</span>
+      <span style="--c: var(--caution)">Caution (1 to 3 km, or fog-friendly air)</span>
+      <span style="--c: var(--fog)">Fog (200 m to 1 km)</span>
+      <span style="--c: var(--dense)">Dense fog (under 200 m)</span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Should I leave now?</h2>
+    <div class="verdict" id="verdict"><p class="big">Loading…</p></div>
+    <h2>Best time to leave · next 36 hours</h2>
+    <div class="strip" id="strip"></div>
+    <div class="striplabels" id="striplabels"></div>
+    <p class="status" id="stripnote">Each bar is one departure hour, coloured by the worst fog you would drive into on the way.</p>
+    <h2 style="margin-top:16px">Live airport check</h2>
+    <p class="status" id="airports">Checking official airport reports…</p>
+  </section>
+
+  <section class="panel full">
+    <h2>Along the route at your chosen departure</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Checkpoint</th><th>Km</th><th>You pass at</th><th>Visibility</th><th>Humidity</th><th>Temp − dew point</th><th>Wind</th><th>Risk</th></tr></thead>
+        <tbody id="rows"><tr><td colspan="8">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel full notes">
+    <h2>How this works</h2>
+    <p><b>Data:</b> live hourly forecast of visibility, humidity, temperature, dew point and wind from Open-Meteo (free, open weather data) at 10 checkpoints along the M-2. Route line from OpenStreetMap.</p>
+    <p><b>Risk rule:</b> forecast visibility under 200 m is dense fog, 200 m to 1 km is fog, 1 to 3 km is caution. Weather models often miss radiation fog, so a checkpoint is also raised to caution when the air is fog-friendly: humidity at least 95%, temperature within 1 °C of the dew point, and wind under 10 km/h.</p>
+    <p><b>Travel time:</b> assumes an average of 100 km/h over the 367 km road, so the trip takes about 3.7 hours. Each checkpoint is checked at the hour you would actually reach it.</p>
+    <p><b>Limits:</b> this is a forecast, not an official closure notice. Always check the NHMP helpline 130 or the NHMP website before travelling in fog season.</p>
+  </section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+// ---- Fixed data -------------------------------------------------------
+// Road line from OpenStreetMap (OSRM). Two detour points that left the motorway were removed (see MISTAKES.md).
+const ROUTE = [[33.5949,72.9646],[33.5536,72.9652],[33.5374,72.8953],[33.4791,72.8390],[33.3516,72.8126],[33.2677,72.7610],[33.2098,72.6720],[33.1408,72.6230],[33.0044,72.6467],[32.9392,72.6841],[32.9039,72.6503],[32.8038,72.6590],[32.7736,72.7197],[32.7632,72.7363],[32.6882,72.7612],[32.6526,72.7387],[32.6276,72.7789],[32.4978,72.8380],[32.4183,72.9519],[32.3071,73.0262],[32.1908,73.0365],[31.9689,73.1136],[31.9391,73.1743],[31.9322,73.2860],[31.9142,73.5527],[31.7520,73.9801],[31.7251,74.1227],[31.6792,74.1973],[31.5800,74.2373]];
+
+// Checkpoints sit on route vertices (index into ROUTE). Names are the nearest interchange or town.
+const CHECKPOINTS = [
+  { name: "Islamabad (Thallian)", i: 0 },
+  { name: "Chakri", i: 4 },
+  { name: "Balkassar", i: 9 },
+  { name: "Kallar Kahar", i: 12 },
+  { name: "Bhera", i: 17 },
+  { name: "Kot Momin", i: 20 },
+  { name: "Salam", i: 21 },
+  { name: "Pindi Bhattian", i: 23 },
+  { name: "Sheikhupura", i: 25 },
+  { name: "Lahore (Babu Sabu)", i: 28 }
+];
+const SPEED_KMH = 100;
+const LEVELS = [
+  { key: "clear",   label: "Clear",     color: "var(--clear)" },
+  { key: "caution", label: "Caution",   color: "var(--caution)" },
+  { key: "fog",     label: "Fog",       color: "var(--fog)" },
+  { key: "dense",   label: "Dense fog", color: "var(--dense)" }
+];
+const NODATA = { key: "nodata", label: "No data", color: "var(--nodata)" };
+
+// ---- Geometry ---------------------------------------------------------
+function haversineKm(a, b) {
+  const R = 6371, toRad = d => d * Math.PI / 180;
+  const dLat = toRad(b[0] - a[0]), dLon = toRad(b[1] - a[1]);
+  const s = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a[0])) * Math.cos(toRad(b[0])) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(s));
+}
+// The simplified line cuts curves, so straight-line sums come to about 333 km.
+// Scale to the real M-2 road length (about 367 km) so travel times are realistic (see MISTAKES.md).
+const REAL_ROAD_KM = 367;
+const raw = [0];
+for (let k = 1; k < ROUTE.length; k++) raw.push(raw[k - 1] + haversineKm(ROUTE[k - 1], ROUTE[k]));
+const cum = raw.map(d => d * REAL_ROAD_KM / raw[raw.length - 1]);
+const TOTAL_KM = REAL_ROAD_KM;
+CHECKPOINTS.forEach(c => { c.lat = ROUTE[c.i][0]; c.lon = ROUTE[c.i][1]; c.km = cum[c.i]; });
+
+// ---- Risk rule --------------------------------------------------------
+// Returns a level index 0..3, or -1 when data is missing.
+function riskLevel(vis, rh, t, td, wind) {
+  if (vis == null) return -1;
+  let lvl = vis < 200 ? 3 : vis < 1000 ? 2 : vis < 3000 ? 1 : 0;
+  const fogFriendly = rh != null && t != null && td != null && wind != null && rh >= 95 && (t - td) <= 1 && wind < 10;
+  if (fogFriendly && lvl === 0) lvl = 1;
+  return lvl;
+}
+
+// ---- State ------------------------------------------------------------
+let wx = null;            // per checkpoint: { times[], vis[], rh[], t[], td[], wind[] }
+let baseIdx = 0;          // index of the current hour in the forecast arrays
+let dir = "ISB";          // ISB = Islamabad to Lahore, LHR = reverse
+let depOffset = 0;        // hours from now
+
+const fmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Karachi" });
+const fmtHour = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hour12: false, timeZone: "Asia/Karachi" });
+function hourDate(idx) { return new Date(wx[0].times[idx] + ":00+05:00"); }
+
+// For a departure offset, return per-checkpoint {idx, level, ...} in travel order.
+function trip(offset) {
+  const order = dir === "ISB" ? CHECKPOINTS.map((c, k) => k) : CHECKPOINTS.map((c, k) => k).reverse();
+  return order.map(k => {
+    const c = CHECKPOINTS[k];
+    const distFromStart = dir === "ISB" ? c.km : TOTAL_KM - c.km;
+    const hoursIn = distFromStart / SPEED_KMH;
+    const idx = baseIdx + offset + Math.round(hoursIn);
+    const w = wx[k];
+    const ok = idx < w.times.length;
+    const level = ok ? riskLevel(w.vis[idx], w.rh[idx], w.t[idx], w.td[idx], w.wind[idx]) : -1;
+    return { k, c, idx, ok, level, distFromStart, hoursIn,
+      vis: ok ? w.vis[idx] : null, rh: ok ? w.rh[idx] : null,
+      spread: ok && w.t[idx] != null && w.td[idx] != null ? w.t[idx] - w.td[idx] : null,
+      wind: ok ? w.wind[idx] : null };
+  });
+}
+function worst(legs) { return legs.reduce((m, l) => Math.max(m, l.level), -1); }
+function lv(n) { return n < 0 ? NODATA : LEVELS[n]; }
+
+// ---- Map --------------------------------------------------------------
+const map = L.map("map", { scrollWheelZoom: false });
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 13, attribution: "© OpenStreetMap contributors"
+}).addTo(map);
+map.fitBounds(L.latLngBounds(ROUTE), { padding: [20, 20] });
+let segLayer = L.layerGroup().addTo(map);
+let markerLayer = L.layerGroup().addTo(map);
+
+function cssVar(v) { return getComputedStyle(document.documentElement).getPropertyValue(v.replace(/var\((.*)\)/, "$1")).trim(); }
+
+function drawMap(legs) {
+  segLayer.clearLayers(); markerLayer.clearLayers();
+  const byK = {}; legs.forEach(l => byK[l.k] = l);
+  // colour each stretch between two checkpoints by the worse of its two ends
+  for (let n = 0; n < CHECKPOINTS.length - 1; n++) {
+    const a = byK[n], b = byK[n + 1];
+    const level = Math.max(a.level, b.level);
+    const pts = ROUTE.slice(CHECKPOINTS[n].i, CHECKPOINTS[n + 1].i + 1);
+    L.polyline(pts, { color: cssVar(lv(level).color), weight: 7, opacity: 0.9 }).addTo(segLayer);
+  }
+  legs.forEach(l => {
+    const color = cssVar(lv(l.level).color);
+    const m = L.circleMarker([l.c.lat, l.c.lon], { radius: 8, color: "#ffffff", weight: 2, fillColor: color, fillOpacity: 1 });
+    const when = l.ok ? fmt.format(hourDate(l.idx)) : "beyond forecast";
+    m.bindPopup(`<b>${l.c.name}</b><br>You pass: ${when}<br>Visibility: ${l.vis == null ? "–" : (l.vis / 1000).toFixed(1) + " km"}<br>Humidity: ${l.rh == null ? "–" : Math.round(l.rh) + "%"}<br>Risk: <b>${lv(l.level).label}</b>`);
+    m.addTo(markerLayer);
+  });
+}
+
+// ---- Panels -----------------------------------------------------------
+function render() {
+  const legs = trip(depOffset);
+  document.getElementById("sliderTime").textContent = fmt.format(hourDate(baseIdx + depOffset));
+  drawMap(legs);
+
+  // table
+  document.getElementById("rows").innerHTML = legs.map(l => {
+    const L1 = lv(l.level);
+    return `<tr><td>${l.c.name}</td><td>${Math.round(l.distFromStart)}</td>
+      <td>${l.ok ? fmt.format(hourDate(l.idx)) : "–"}</td>
+      <td>${l.vis == null ? "–" : (l.vis / 1000).toFixed(1) + " km"}</td>
+      <td>${l.rh == null ? "–" : Math.round(l.rh) + "%"}</td>
+      <td>${l.spread == null ? "–" : l.spread.toFixed(1) + " °C"}</td>
+      <td>${l.wind == null ? "–" : Math.round(l.wind) + " km/h"}</td>
+      <td><span class="pill" style="background:${L1.color}">${L1.label}</span></td></tr>`;
+  }).join("");
+
+  // strip of departures
+  const strip = document.getElementById("strip");
+  strip.innerHTML = "";
+  for (let h = 0; h < 36; h++) {
+    const w = worst(trip(h));
+    const b = document.createElement("button");
+    b.className = "bar" + (h === depOffset ? " sel" : "");
+    b.style.background = lv(w).color;
+    b.type = "button";
+    b.title = `${fmt.format(hourDate(baseIdx + h))}: ${lv(w).label}`;
+    b.setAttribute("aria-label", b.title);
+    b.addEventListener("click", () => { depOffset = h; document.getElementById("hour").value = h; render(); });
+    strip.appendChild(b);
+  }
+  const lbl = document.getElementById("striplabels");
+  lbl.innerHTML = [0, 6, 12, 18, 24, 30, 35].map(h => `<span>${fmtHour.format(hourDate(baseIdx + h))}:00</span>`).join("");
+
+  // verdict for leaving now (offset 0) plus best window
+  const nowLegs = trip(0), nowW = worst(nowLegs);
+  let best = -1;
+  for (let h = 0; h < 36; h++) { const w = worst(trip(h)); if (w >= 0 && w <= 1) { best = h; break; } }
+  const worstLeg = nowLegs.reduce((a, b) => (b.level > a.level ? b : a), nowLegs[0]);
+  const v = document.getElementById("verdict");
+  v.style.borderLeftColor = lv(nowW).color;
+  let head, sub;
+  if (nowW <= 0) { head = "Yes. The route looks clear right now."; sub = "No fog expected anywhere on the way if you leave this hour."; }
+  else if (nowW === 1) { head = "Okay to go, but drive carefully."; sub = `Reduced visibility or fog-friendly air near ${worstLeg.c.name}.`; }
+  else { head = nowW === 3 ? "Avoid leaving now: dense fog on the way." : "Better to wait: fog on the way.";
+         sub = `Worst point: ${worstLeg.c.name}, visibility about ${(worstLeg.vis / 1000).toFixed(1)} km.`; }
+  if (best > 0) sub += ` Next good time to leave: ${fmt.format(hourDate(baseIdx + best))}.`;
+  if (best < 0) sub += " No fully safe window in the next 36 hours. Check NHMP 130 before travelling.";
+  v.innerHTML = `<p class="big">${head}</p><p>${sub}</p>`;
+}
+
+// ---- Live airport reports (ground truth) ------------------------------
+// The forecast model can miss fog that is already there. Official airport reports (METAR)
+// measure visibility right now. If an airport reports worse visibility than the model,
+// use the airport value at the nearest checkpoint for the next 2 hours (see MISTAKES.md).
+const AIRPORTS = { OPIS: { name: "Islamabad airport", checkpoint: 0 }, OPLA: { name: "Lahore airport", checkpoint: 9 } };
+function metarVisibility(raw) {
+  if (/\bCAVOK\b/.test(raw)) return 10000;
+  const m = raw.match(/\b(?:\d{3}|VRB)\d{2,3}(?:G\d{2,3})?KT\s+(?:\d{3}V\d{3}\s+)?(\d{4})\b/);
+  return m ? (m[1] === "9999" ? 10000 : +m[1]) : null;
+}
+async function applyAirportReports() {
+  const box = document.getElementById("airports");
+  try {
+    // metar.json is refreshed every hour by a GitHub job; serve.ps1 also answers it live on a laptop
+    const res = await fetch("metar.json", { cache: "no-store" });
+    if (!res.ok) throw new Error();
+    const reports = await res.json();
+    const latest = {};
+    reports.forEach(r => { if (!latest[r.icaoId] || r.reportTime > latest[r.icaoId].reportTime) latest[r.icaoId] = r; });
+    const lines = [];
+    for (const id of Object.keys(AIRPORTS)) {
+      const r = latest[id]; if (!r) continue;
+      const obs = metarVisibility(r.rawOb);
+      const cp = AIRPORTS[id].checkpoint, w = wx[cp];
+      const model = w.vis[baseIdx];
+      let note = "";
+      if (obs != null && model != null && obs < model) {
+        for (let h = 0; h <= 2; h++) if (w.vis[baseIdx + h] != null) w.vis[baseIdx + h] = Math.min(w.vis[baseIdx + h], obs);
+        note = ` Forecast said ${(model / 1000).toFixed(1)} km, so the map uses the airport value for the next 2 hours.`;
+      }
+      const when = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Karachi" }).format(new Date(r.reportTime));
+      lines.push(`<b>${AIRPORTS[id].name}</b> at ${when}: ${obs == null ? "visibility not reported" : (obs >= 10000 ? "10 km or more" : obs + " m")}.${note}`);
+    }
+    box.innerHTML = lines.length ? lines.join("<br>") : "No recent airport reports.";
+  } catch (e) {
+    box.textContent = "Airport reports could not be loaded right now. The map shows the forecast only.";
+  }
+}
+
+// ---- Load live data ---------------------------------------------------
+async function load() {
+  const lat = CHECKPOINTS.map(c => c.lat.toFixed(4)).join(",");
+  const lon = CHECKPOINTS.map(c => c.lon.toFixed(4)).join(",");
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+    `&hourly=visibility,relative_humidity_2m,temperature_2m,dew_point_2m,wind_speed_10m&forecast_days=3&timezone=Asia%2FKarachi`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    let data = await res.json();
+    if (!Array.isArray(data)) data = [data];
+    wx = data.map(d => ({ times: d.hourly.time, vis: d.hourly.visibility, rh: d.hourly.relative_humidity_2m,
+      t: d.hourly.temperature_2m, td: d.hourly.dew_point_2m, wind: d.hourly.wind_speed_10m }));
+    // current hour in Pakistan time
+    const nowKey = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Karachi", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hour12: false }).format(new Date()).replace(" ", "T") + ":00";
+    baseIdx = Math.max(0, wx[0].times.indexOf(nowKey));
+    document.getElementById("updated").textContent = "Live forecast loaded " + fmt.format(new Date()) + " (Pakistan time)";
+    await applyAirportReports();
+    render();
+  } catch (e) {
+    document.getElementById("updated").textContent = "Could not load the forecast. Check your internet connection and reload.";
+    document.getElementById("verdict").innerHTML = `<p class="big">No forecast</p><p>${e.message}</p>`;
+  }
+}
+
+document.getElementById("hour").addEventListener("input", e => { depOffset = +e.target.value; render(); });
+function setDir(d) {
+  dir = d;
+  document.getElementById("dirISB").setAttribute("aria-pressed", d === "ISB");
+  document.getElementById("dirLHR").setAttribute("aria-pressed", d === "LHR");
+  if (wx) render();
+}
+document.getElementById("dirISB").addEventListener("click", () => setDir("ISB"));
+document.getElementById("dirLHR").addEventListener("click", () => setDir("LHR"));
+load();
+</script>
+</body>
+</html>
