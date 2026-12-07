@@ -10,7 +10,9 @@ Fog risk on the Islamabad to Lahore motorway (M-2) for the next 36 hours, with a
 - Checks the latest official airport reports (Islamabad and Lahore) and uses them when the forecast misses fog.
 
 ## How people use it
-Open the public link on any phone or laptop. No app and no sign in. The page loads the latest forecast every time it opens.
+Open https://m2fogwatch.github.io/m2-fog-watch/ on any phone or laptop. No sign in. The page loads the latest forecast every time it opens.
+
+It can also be installed as an app: on Android tap "Install app" (or browser menu › Add to Home screen); on iPhone use Safari's Share › Add to Home Screen.
 
 ## How it stays up to date
 - The forecast loads live in the visitor's browser from Open-Meteo.
@@ -36,6 +38,6 @@ Open the public link on any phone or laptop. No app and no sign in. The page loa
 - `index.html`: the website
 - `metar.json`: latest airport reports (updated hourly by GitHub)
 - `serve.ps1`: optional local web server
+- `manifest.webmanifest`, `sw.js`, `icon-192.png`, `icon-512.png`: make the site installable as an app
 - `MISTAKES.md`: what the AI got wrong and how it was caught
-- `VIVA.md`: notes for the viva
 - `CLAUDE.md`: project rules for Claude Code

@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>M-2 Fog Watch</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f5a3c">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fog Watch">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -45,6 +51,10 @@ h1 { font: 700 1.9rem/1.1 var(--font-display); margin: 0; letter-spacing: 0.5px;
 h1 .shield { display: inline-block; border: 2px solid currentColor; border-radius: 6px; padding: 0 8px; margin-right: 10px; font-size: 1.4rem; vertical-align: 3px; }
 .tag { margin: 4px 0 0; opacity: 0.9; }
 .updated { font-size: 0.85rem; opacity: 0.9; text-align: right; }
+.headright { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.install { font: 600 0.9rem var(--font-body); background: var(--sign-ink); color: var(--sign); border: 0; border-radius: 8px; padding: 7px 14px; cursor: pointer; }
+.install:focus-visible { outline: 3px solid var(--caution); outline-offset: 2px; }
+[hidden] { display: none !important; }
 main.wrap { padding-block: 18px 32px; display: grid; gap: 18px; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
 @media (max-width: 860px) { main.wrap { grid-template-columns: minmax(0, 1fr); } }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
@@ -89,7 +99,10 @@ th { color: var(--muted); font-weight: 500; font-size: 0.78rem; text-transform: 
       <h1><span class="shield">M-2</span>Fog Watch</h1>
       <p class="tag">Islamabad to Lahore motorway · fog risk for the next 36 hours</p>
     </div>
-    <div class="updated" id="updated">Loading live forecast…</div>
+    <div class="headright">
+      <div class="updated" id="updated">Loading live forecast…</div>
+      <button id="installBtn" class="install" type="button" hidden>Install app</button>
+    </div>
   </div>
 </header>
 
@@ -141,6 +154,7 @@ th { color: var(--muted); font-weight: 500; font-size: 0.78rem; text-transform: 
     <p><b>Risk rule:</b> forecast visibility under 200 m is dense fog, 200 m to 1 km is fog, 1 to 3 km is caution. Weather models often miss radiation fog, so a checkpoint is also raised to caution when the air is fog-friendly: humidity at least 95%, temperature within 1 °C of the dew point, and wind under 10 km/h.</p>
     <p><b>Travel time:</b> assumes an average of 100 km/h over the 367 km road, so the trip takes about 3.7 hours. Each checkpoint is checked at the hour you would actually reach it.</p>
     <p><b>Limits:</b> this is a forecast, not an official closure notice. Always check the NHMP helpline 130 or the NHMP website before travelling in fog season.</p>
+    <p><b>Install as an app:</b> on Android, tap "Install app" at the top or open the browser menu and choose "Add to Home screen". On iPhone, tap the Share button in Safari and choose "Add to Home Screen".</p>
   </section>
 </main>
 
@@ -384,6 +398,23 @@ function setDir(d) {
 document.getElementById("dirISB").addEventListener("click", () => setDir("ISB"));
 document.getElementById("dirLHR").addEventListener("click", () => setDir("LHR"));
 load();
+
+// ---- Install as an app ------------------------------------------------
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+let installPrompt = null;
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault();
+  installPrompt = e;
+  document.getElementById("installBtn").hidden = false;
+});
+document.getElementById("installBtn").addEventListener("click", async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice;
+  installPrompt = null;
+  document.getElementById("installBtn").hidden = true;
+});
+window.addEventListener("appinstalled", () => { document.getElementById("installBtn").hidden = true; });
 </script>
 </body>
 </html>
